@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MTS to MP4 converter</title>
+<meta name="claude:search" content="A video converter that turns AVCHD camcorder .MTS clips into .MP4 files that play on iPhone, right in the browser. Pick or drop files, watch progress, preview the result and save it. Choose fast mode that keeps the original video or compatible mode that re-encodes to H.264. Works like an offline file converter; nothing is uploaded.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--card:light-dark(#fff6f2,#2a201c);--ink:light-dark(#1a1817,#f4ece8);--mute:light-dark(#5e5450,#b9aca6);--teal:light-dark(#0d7680,#3fb5bf);--claret:light-dark(#990f3d,#ff6b93);--line:light-dark(#e9c4ba,#47362f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:28px 16px 48px}
+h1{font-weight:800;font-size:clamp(32px,7vw,48px);line-height:1.05;margin:0 0 8px}
+p{margin:0 0 12px}
+button,label.btn{font:600 16px "Libre Franklin",system-ui,sans-serif;min-height:44px;padding:10px 18px;border-radius:10px;border:0;background:var(--teal);color:#fff;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button.ghost{background:transparent;color:var(--teal);border:2px solid var(--teal)}
+:focus-visible{outline:3px solid var(--claret);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+.lede{color:var(--mute);max-width:60ch}
+</style>
+<h1>MTS to MP4</h1>
+<p class="lede">Turn camcorder .MTS clips into MP4s your iPhone can play. Conversion runs on your device, so nothing is uploaded.</p>
+
+<style>
+#drop{margin:22px 0 14px;border:3px dashed var(--teal);border-radius:18px;background:var(--card);padding:34px 18px;text-align:center;transition:background .15s}
+#drop.over{background:light-dark(#d6eef0,#13383b)}
+#drop svg{width:72px;height:72px;color:var(--teal);display:block;margin:0 auto 10px}
+#drop b{display:block;font-size:20px;margin-bottom:4px}
+#drop small{display:block;color:var(--mute);margin-bottom:16px}
+#pick{position:absolute;opacity:0;width:1px;height:1px}
+.modes{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.modes label{flex:1 1 220px;display:flex;gap:10px;align-items:flex-start;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}
+.modes label:has(input:checked){border-color:var(--teal)}
+.modes input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--teal);flex:none}
+.modes span{font-size:14px;color:var(--mute)}
+.modes strong{display:block;color:var(--ink);font-size:16px}
+#engine{font-size:14px;color:var(--mute);min-height:22px;margin-bottom:8px}
+</style>
+<div id="drop">
+  <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="16" width="36" height="32" rx="5"/><path d="M42 26l14-8v28l-14-8z"/><circle cx="17" cy="27" r="3"/></svg>
+  <b>Choose .MTS files</b>
+  <small>Or drop them here. You can pick several at once.</small>
+  <input id="pick" type="file" multiple accept=".mts,.m2ts,.MTS,.M2TS,video/*">
+  <label class="btn" for="pick">Browse files</label>
+</div>
+
+<div class="modes" role="radiogroup" aria-label="Conversion mode">
+  <label><input type="radio" name="mode" value="fast" checked><div><strong>Fast</strong><span>Keeps the original video and converts only the audio. Takes seconds, with no quality loss.</span></div></label>
+  <label><input type="radio" name="mode" value="compat"><div><strong>Compatible</strong><span>Re-encodes to H.264 and deinterlaces. Much slower. Use it if the Fast file won't play.</span></div></label>
+</div>
+<div id="engine" aria-live="polite"></div>
+
+<style>
+#list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+#list li{background:var(--card);border-radius:14px;padding:14px;border:1px solid var(--line)}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.name{font-weight:600;overflow-wrap:anywhere}
+.size{font-size:14px;color:var(--mute)}
+.bar{height:8px;border-radius:4px;background:var(--line);margin:10px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--teal);transition:width .2s}
+.st{font-size:14px;color:var(--mute)}
+.st.err{color:var(--claret)}
+.done .bar i{background:var(--claret)}
+video{width:100%;border-radius:10px;margin-top:10px;background:#000;max-height:360px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#tips{margin-top:28px;font-size:15px;color:var(--mute)}
+#tips h2{font-size:18px;color:var(--ink);margin:0 0 6px}
+#tips ul{margin:0;padding-left:20px}
+</style>
+<ul id="list"></ul>
+
+<div id="tips">
+  <h2>Good to know</h2>
+  <ul>
+    <li>The first conversion downloads the converter (about 31 MB) once per visit.</li>
+    <li>On an iPhone the finished file opens in the share sheet: pick <b>Save Video</b> to add it to Photos, or <b>Save to Files</b>.</li>
+    <li>Very large clips (over about 1 GB) may run out of memory on a phone. If that happens, convert them on a computer.</li>
+    <li>You can leave out the .CPI files. Only the .MTS files are needed.</li>
+  </ul>
+</div>
+</main>
+
+<script src="ffmpeg/ffmpeg.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const list = $('#list'), engine = $('#engine'), pick = $('#pick'), drop = $('#drop');
+const jobs = [];
+let ff = null, loading = null, busy = false, dl = null, dlChecked = false;
+
+const fmt = b => b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const outName = n => n.replace(/\.(m2?ts)$/i, '') + '.mp4';
+
+dlChecked = true;
+dl = {save: async ({filename, data}) => {
+  const file = new File([data], filename, {type: 'video/mp4'});
+  if (navigator.canShare && navigator.canShare({files: [file]})) {
+    try { await navigator.share({files: [file]}); return {status: 'saved'}; }
+    catch (e) { if (e.name === 'AbortError') throw {code: 'declined'}; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  return {status: 'saved'};
+}};
+
+function add(files) {
+  for (const f of files) {
+    const j = {id: jobs.length, file: f, state: 'queued', pct: 0, msg: 'Waiting', blob: null, url: null};
+    jobs.push(j);
+    const li = document.createElement('li');
+    li.id = 'j' + j.id;
+    list.appendChild(li);
+    render(j);
+  }
+  run();
+}
+
+function render(j) {
+  const li = document.getElementById('j' + j.id);
+  if (!li) return;
+  li.className = j.state === 'done' ? 'done' : '';
+  const save = j.state === 'done' ? (dl ? `<button data-save="${j.id}">Save MP4</button>` : (dlChecked ? '<span class="st">Saving isn\'t available in this view. </span>' : '')) : '';
+  li.innerHTML = `<div class="top"><span class="name">${esc(j.file.name)}</span><span class="size">${fmt(j.file.size)}${j.blob ? ' → ' + fmt(j.blob.size) : ''}</span></div>
+    <div class="bar"><i style="width:${j.pct}%"></i></div>
+    <div class="st${j.state === 'error' ? ' err' : ''}">${esc(j.msg)}</div>
+    ${j.url ? `<video controls playsinline preload="metadata" src="${j.url}"></video>` : ''}
+    ${save || j.state === 'error' ? `<div class="acts">${save}${j.state === 'error' ? `<button class="ghost" data-retry="${j.id}">Try again</button>` : ''}</div>` : ''}`;
+}
+
+function setBar(j, pct, msg) {
+  j.pct = pct; j.msg = msg;
+  const li = document.getElementById('j' + j.id);
+  if (!li) return;
+  li.querySelector('.bar i').style.width = pct + '%';
+  li.querySelector('.st').textContent = msg;
+}
+
+async function fetchProgress(url, label) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('Could not download ' + label);
+  const total = +r.headers.get('Content-Length') || 32129114;
+  const reader = r.body.getReader();
+  const parts = []; let got = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    engine.textContent = `Downloading converter: ${(got / 1e6).toFixed(1)} of ${(total / 1e6).toFixed(0)} MB`;
+  }
+  return URL.createObjectURL(new Blob(parts, {type: 'application/wasm'}));
+}
+
+function load() {
+  if (loading) return loading;
+  loading = (async () => {
+    const base = new URL('ffmpeg/', location.href).href;
+    const wasmURL = await fetchProgress(base + 'ffmpeg-core.wasm', 'the converter');
+    engine.textContent = 'Starting converter…';
+    const f = new FFmpegWASM.FFmpeg();
+    await f.load({coreURL: base + 'ffmpeg-core.js', wasmURL});
+    await f.createDir('/in');
+    engine.textContent = 'Converter ready.';
+    ff = f;
+    return f;
+  })().catch(e => { loading = null; engine.textContent = 'The converter could not start: ' + (e.message || e); throw e; });
+  return loading;
+}
+
+const toSec = t => { const [h, m, s] = t.split(':').map(parseFloat); return h * 3600 + m * 60 + s; };
+
+async function convert(j) {
+  const f = await load();
+  const mode = document.querySelector('input[name=mode]:checked').value;
+  let dur = 0;
+  const onLog = ({message}) => {
+    let m = message.match(/Duration:\s*(\d+:\d+:[\d.]+)/);
+    if (m && !dur) dur = toSec(m[1]);
+    m = message.match(/time=\s*(\d+:\d+:[\d.]+)/);
+    if (m && dur) { const p = Math.min(99, toSec(m[1]) / dur * 100); setBar(j, p, `Converting… ${Math.round(p)}%`); }
+  };
+  f.on('log', onLog);
+  setBar(j, 1, 'Converting…');
+  const out = '/out' + j.id + '.mp4';
+  const video = mode === 'fast'
+    ? ['-c:v', 'copy']
+    : ['-vf', 'yadif=deint=interlaced', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p'];
+  try {
+    await f.mount('WORKERFS', {files: [j.file]}, '/in');
+    const code = await f.exec(['-i', '/in/' + j.file.name, '-map', '0:v:0', '-map', '0:a:0?', ...video, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out]);
+    await f.unmount('/in');
+    if (code !== 0) throw new Error('ffmpeg could not read this file');
+    const data = await f.readFile(out);
+    await f.deleteFile(out);
+    j.blob = new Blob([data], {type: 'video/mp4'});
+    j.url = URL.createObjectURL(j.blob);
+    j.state = 'done'; j.pct = 100;
+    j.msg = mode === 'fast' ? 'Done. If it won\'t play, try Compatible mode.' : 'Done.';
+  } catch (e) {
+    try { await f.unmount('/in'); } catch {}
+    j.state = 'error'; j.pct = 0;
+    j.msg = 'Failed: ' + (e.message || e) + (/memory|abort|OOM/i.test(String(e)) ? ' The file may be too large for this device.' : '');
+  } finally {
+    f.off('log', onLog);
+  }
+  render(j);
+}
+
+async function run() {
+  if (busy) return;
+  busy = true;
+  try {
+    let j;
+    while ((j = jobs.find(x => x.state === 'queued'))) {
+      j.state = 'working';
+      try { await convert(j); }
+      catch (e) { j.state = 'error'; j.msg = 'Failed: ' + (e.message || e); render(j); }
+    }
+  } finally { busy = false; }
+}
+
+pick.addEventListener('change', () => { add([...pick.files]); pick.value = ''; });
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('over')));
+drop.addEventListener('drop', e => { e.preventDefault(); add([...e.dataTransfer.files]); });
+
+list.addEventListener('click', async e => {
+  const s = e.target.closest('[data-save]'), r = e.target.closest('[data-retry]');
+  if (s) {
+    const j = jobs[+s.dataset.save];
+    try { await dl.save({filename: outName(j.file.name), data: j.blob}); setBar(j, 100, 'Saved.'); }
+    catch (err) { if (err && err.code !== 'declined') setBar(j, 100, 'Could not save: ' + (err.message || err.code || err)); }
+  }
+  if (r) { const j = jobs[+r.dataset.retry]; j.state = 'queued'; j.msg = 'Waiting'; render(j); run(); }
+});
+}
+</script>
+</body>
+</html>
