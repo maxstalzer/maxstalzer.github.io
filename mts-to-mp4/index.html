@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MTS to MP4 converter</title>
-<meta name="claude:search" content="A video converter that turns AVCHD camcorder .MTS clips into .MP4 files that play on iPhone, right in the browser. Pick or drop files, watch progress, preview the result and save it. Choose fast mode that keeps the original video or compatible mode that re-encodes to H.264. Works like an offline file converter; nothing is uploaded.">
+<meta name="claude:search" content="A video converter that turns AVCHD camcorder .MTS clips into .MP4 files that play on iPhone, right in the browser. Pick or drop files, watch progress, preview the result and save it. Video is re-encoded to H.264 and deinterlaced for broad compatibility. Works like an offline file converter; nothing is uploaded.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -37,26 +37,16 @@ button.ghost{background:transparent;color:var(--teal);border:2px solid var(--tea
 #drop b{display:block;font-size:20px;margin-bottom:4px}
 #drop small{display:block;color:var(--mute);margin-bottom:16px}
 #pick{position:absolute;opacity:0;width:1px;height:1px}
-.modes{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
-.modes label{flex:1 1 220px;display:flex;gap:10px;align-items:flex-start;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}
-.modes label:has(input:checked){border-color:var(--teal)}
-.modes input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--teal);flex:none}
-.modes span{font-size:14px;color:var(--mute)}
-.modes strong{display:block;color:var(--ink);font-size:16px}
 #engine{font-size:14px;color:var(--mute);min-height:22px;margin-bottom:8px}
 </style>
 <div id="drop">
   <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="16" width="36" height="32" rx="5"/><path d="M42 26l14-8v28l-14-8z"/><circle cx="17" cy="27" r="3"/></svg>
   <b>Choose .MTS files</b>
   <small>Or drop them here. You can pick several at once.</small>
-  <input id="pick" type="file" multiple accept=".mts,.m2ts,.MTS,.M2TS,video/*">
+  <input id="pick" type="file" multiple>
   <label class="btn" for="pick">Browse files</label>
 </div>
 
-<div class="modes" role="radiogroup" aria-label="Conversion mode">
-  <label><input type="radio" name="mode" value="fast" checked><div><strong>Fast</strong><span>Keeps the original video and converts only the audio. Takes seconds, with no quality loss.</span></div></label>
-  <label><input type="radio" name="mode" value="compat"><div><strong>Compatible</strong><span>Re-encodes to H.264 and deinterlaces. Much slower. Use it if the Fast file won't play.</span></div></label>
-</div>
 <div id="engine" aria-live="polite"></div>
 
 <style>
@@ -85,6 +75,7 @@ video{width:100%;border-radius:10px;margin-top:10px;background:#000;max-height:3
     <li>On an iPhone the finished file opens in the share sheet: pick <b>Save Video</b> to add it to Photos, or <b>Save to Files</b>.</li>
     <li>Very large clips (over about 1 GB) may run out of memory on a phone. If that happens, convert them on a computer.</li>
     <li>You can leave out the .CPI files. Only the .MTS files are needed.</li>
+    <li>On an iPhone with an SD card reader, tap <b>Browse files</b>, then <b>Choose Files</b>. Open the card under <b>Locations</b>, then go to <b>PRIVATE › AVCHD › BDMV › STREAM</b>.</li>
   </ul>
 </div>
 </main>
@@ -115,7 +106,9 @@ dl = {save: async ({filename, data}) => {
 }};
 
 function add(files) {
-  for (const f of files) {
+  const vids = files.filter(f => /\.m2?ts$/i.test(f.name) || f.type.startsWith('video/'));
+  if (vids.length < files.length) engine.textContent = `Skipped ${files.length - vids.length} file(s) that aren't videos.`;
+  for (const f of vids) {
     const j = {id: jobs.length, file: f, state: 'queued', pct: 0, msg: 'Waiting', blob: null, url: null};
     jobs.push(j);
     const li = document.createElement('li');
@@ -181,7 +174,6 @@ const toSec = t => { const [h, m, s] = t.split(':').map(parseFloat); return h * 
 
 async function convert(j) {
   const f = await load();
-  const mode = document.querySelector('input[name=mode]:checked').value;
   let dur = 0;
   const onLog = ({message}) => {
     let m = message.match(/Duration:\s*(\d+:\d+:[\d.]+)/);
@@ -192,9 +184,7 @@ async function convert(j) {
   f.on('log', onLog);
   setBar(j, 1, 'Converting…');
   const out = '/out' + j.id + '.mp4';
-  const video = mode === 'fast'
-    ? ['-c:v', 'copy']
-    : ['-vf', 'yadif=deint=interlaced', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p'];
+  const video = ['-vf', 'yadif=deint=interlaced', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p'];
   try {
     await f.mount('WORKERFS', {files: [j.file]}, '/in');
     const code = await f.exec(['-i', '/in/' + j.file.name, '-map', '0:v:0', '-map', '0:a:0?', ...video, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out]);
@@ -205,7 +195,7 @@ async function convert(j) {
     j.blob = new Blob([data], {type: 'video/mp4'});
     j.url = URL.createObjectURL(j.blob);
     j.state = 'done'; j.pct = 100;
-    j.msg = mode === 'fast' ? 'Done. If it won\'t play, try Compatible mode.' : 'Done.';
+    j.msg = 'Done.';
   } catch (e) {
     try { await f.unmount('/in'); } catch {}
     j.state = 'error'; j.pct = 0;
