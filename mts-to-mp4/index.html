@@ -86,7 +86,7 @@ video{width:100%;border-radius:10px;margin-top:10px;background:#000;max-height:3
 const $ = s => document.querySelector(s);
 const list = $('#list'), engine = $('#engine'), pick = $('#pick'), drop = $('#drop');
 const jobs = [];
-let ff = null, loading = null, busy = false, dl = null, dlChecked = false;
+let ff = null, loading = null, busy = false, dl = null, dlChecked = false, wasmURL = null;
 
 const fmt = b => b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -102,12 +102,14 @@ dl = {save: async ({filename, data}) => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file); a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   return {status: 'saved'};
 }};
 
 function add(files) {
   const vids = files.filter(f => /\.m2?ts$/i.test(f.name) || f.type.startsWith('video/'));
   if (vids.length < files.length) engine.textContent = `Skipped ${files.length - vids.length} file(s) that aren't videos.`;
+  if (vids.length) clearFinished();
   for (const f of vids) {
     const j = {id: jobs.length, file: f, state: 'queued', pct: 0, msg: 'Waiting', blob: null, url: null};
     jobs.push(j);
@@ -117,6 +119,18 @@ function add(files) {
     render(j);
   }
   run();
+}
+
+// Frees finished MP4s and their previews so a new batch has the phone's memory to itself.
+function clearFinished() {
+  for (const j of jobs) {
+    if (j.state !== 'done' && j.state !== 'error') continue;
+    if (j.url) URL.revokeObjectURL(j.url);
+    j.blob = j.url = null;
+    j.state = 'cleared';
+    const li = document.getElementById('j' + j.id);
+    if (li) li.remove();
+  }
 }
 
 function render(j) {
@@ -158,7 +172,7 @@ function load() {
   if (loading) return loading;
   loading = (async () => {
     const base = new URL('ffmpeg/', location.href).href;
-    const wasmURL = await fetchProgress(base + 'ffmpeg-core.wasm', 'the converter');
+    if (!wasmURL) wasmURL = await fetchProgress(base + 'ffmpeg-core.wasm', 'the converter');
     engine.textContent = 'Starting converter…';
     const f = new FFmpegWASM.FFmpeg();
     await f.load({coreURL: base + 'ffmpeg-core.js', wasmURL});
@@ -202,6 +216,8 @@ async function convert(j) {
     j.msg = 'Failed: ' + (e.message || e) + (/memory|abort|OOM/i.test(String(e)) ? ' The file may be too large for this device.' : '');
   } finally {
     f.off('log', onLog);
+    // ffmpeg's memory never shrinks, so start a fresh instance for the next file.
+    f.terminate(); ff = null; loading = null;
   }
   render(j);
 }
