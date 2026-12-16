@@ -189,7 +189,10 @@ const toSec = t => { const [h, m, s] = t.split(':').map(parseFloat); return h * 
 async function convert(j) {
   const f = await load();
   let dur = 0;
+  const tail = [];
   const onLog = ({message}) => {
+    // Keep the last lines that aren't progress updates, to explain a failure.
+    if (!/^\s*(frame=|size=)/.test(message)) { tail.push(message); if (tail.length > 6) tail.shift(); }
     let m = message.match(/Duration:\s*(\d+:\d+:[\d.]+)/);
     if (m && !dur) dur = toSec(m[1]);
     m = message.match(/time=\s*(\d+:\d+:[\d.]+)/);
@@ -203,7 +206,7 @@ async function convert(j) {
     await f.mount('WORKERFS', {files: [j.file]}, '/in');
     const code = await f.exec(['-i', '/in/' + j.file.name, '-map', '0:v:0', '-map', '0:a:0?', ...video, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out]);
     await f.unmount('/in');
-    if (code !== 0) throw new Error('ffmpeg could not read this file');
+    if (code !== 0) throw new Error(`ffmpeg stopped (code ${code}). ` + tail.join(' | '));
     const data = await f.readFile(out);
     await f.deleteFile(out);
     j.blob = new Blob([data], {type: 'video/mp4'});
